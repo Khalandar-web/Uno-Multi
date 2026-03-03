@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <title>The Owls Uno</title>
+  <meta name="description" content="Real-time Multiplayer The Owls Uno game with brilliant visual effects." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;900&family=Poppins:wght@400;500;600;700&display=swap"
+    rel="stylesheet" />
+  <script src="https://cdn.socket.io/4.6.1/socket.io.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+
+<body>
+
+  <!-- ── LOBBY ─────────────────────────────────────────────────── -->
+  <div id="screen-lobby" class="screen active">
+    <div class="lobby-container">
+      <div class="lobby-logo">
+        <span class="logo-cyber" style="margin-top: 0; margin-bottom: -1rem; font-size: 1.8rem;">The Owls</span>
+        <span class="logo-uno">UNO</span>
+      </div>
+      <p class="lobby-tagline">Real-Time Multiplayer · Up to 8 Players · Custom Rules</p>
+      <div class="lobby-form">
+        <div class="input-group">
+          <label for="input-name">Your Codename</label>
+          <input type="text" id="input-name" placeholder="Enter your name..." maxlength="20" autocomplete="off" />
+        </div>
+        <div class="lobby-actions">
+          <button id="btn-create" class="btn btn-primary">
+            <span class="btn-icon">⊕</span> Create Room
+          </button>
+          <div class="lobby-divider"><span>OR</span></div>
+          <div class="join-row">
+            <input type="text" id="input-room-id" placeholder="Room ID (6 chars)" maxlength="6" autocomplete="off" />
+            <button id="btn-join" class="btn btn-secondary">Join</button>
+          </div>
+        </div>
+      </div>
+      <div id="error-msg" class="error-msg hidden"></div>
+    </div>
+  </div>
+
+  <!-- ── WAITING ROOM ───────────────────────────────────────────── -->
+  <div id="screen-waiting" class="screen">
+    <div class="waiting-container">
+      <h2 class="waiting-title">Waiting Room</h2>
+      <div class="room-info">
+        <span class="room-label">Room ID</span>
+        <span id="display-room-id" class="room-id-display">------</span>
+        <button id="btn-copy-id" class="btn-copy" title="Copy Room ID">⧉</button>
+      </div>
+      <div class="player-list-wrapper">
+        <h3>Players <span id="player-count">(0/8)</span></h3>
+        <ul id="player-list" class="player-list"></ul>
+      </div>
+      <div id="host-controls" class="host-controls hidden">
+        <p class="host-tip">You are the Host. Start when ready (2–8 players).</p>
+        <button id="btn-start" class="btn btn-primary btn-large"><span>⚡</span> Start Game</button>
+      </div>
+      <div id="guest-waiting" class="guest-waiting">
+        <div class="pulse-dot"></div>
+        <p>Waiting for host to start…</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── GAME ───────────────────────────────────────────────────── -->
+  <div id="screen-game" class="screen">
+
+    <!-- HUD -->
+    <header class="game-hud">
+      <div class="hud-left">
+        <span class="hud-logo">The Owls<span>UNO</span></span>
+        <span id="hud-room-id" class="hud-room"></span>
+      </div>
+      <div class="hud-center">
+        <span class="turn-label">TURN</span>
+        <span id="current-player-name" class="current-player-name">---</span>
+        <div id="direction-indicator" class="direction-indicator">▶</div>
+      </div>
+      <div class="hud-right">
+        <div class="hud-color-indicator">
+          <span class="hud-label">COLOR</span>
+          <div id="current-color-dot" class="color-dot"></div>
+        </div>
+        <div class="hud-timer">
+          <span class="hud-label">TIMER</span>
+          <div class="timer-bar-track">
+            <div id="timer-bar-fill" class="timer-bar-fill" style="width:100%"></div>
+          </div>
+          <span id="timer-text" class="timer-text">30</span>
+        </div>
+        <div id="pending-draw-badge" class="pending-draw-badge hidden">
+          <span class="pending-label">DRAW</span>
+          <span id="pending-draw-count">0</span>
+        </div>
+        <button id="btn-open-menu" class="btn-menu" title="Menu" aria-label="Open Menu">
+          <span>⚙️</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Opponents -->
+    <div id="opponents-area" class="opponents-area"></div>
+
+    <!-- Table -->
+    <div class="game-table">
+      <div class="pile-wrapper">
+        <div id="draw-pile" class="draw-pile" role="button" tabindex="0" aria-label="Draw Card">
+          <div class="card-back">
+            <div class="card-back-inner"><span class="card-back-logo">UNO</span></div>
+          </div>
+          <div id="draw-pile-count" class="pile-count">240</div>
+        </div>
+        <span class="pile-label">Draw Pile</span>
+      </div>
+      <div class="pile-wrapper">
+        <div id="discard-pile" class="discard-pile"></div>
+        <span class="pile-label">Discard</span>
+      </div>
+    </div>
+
+    <!-- Player hand -->
+    <footer class="player-area">
+      <div class="player-area-meta">
+        <span id="my-name-label" class="my-name-label">You</span>
+        <div class="player-area-buttons">
+          <button id="btn-uno" class="btn-uno" aria-label="Call UNO">UNO!</button>
+        </div>
+      </div>
+      <div id="my-hand" class="my-hand"></div>
+    </footer>
+  </div>
+
+  <!-- ── UNO ANNOUNCEMENT (full-screen overlay) ─────────────────── -->
+  <div id="overlay-uno-announce" class="hidden">
+    <div class="uno-announce-box">
+      <span class="uno-announce-text">UNO!</span>
+      <span id="uno-announce-player" class="uno-announce-player"></span>
+    </div>
+  </div>
+
+  <!-- ── COLOR PICKER ──────────────────────────────────────────── -->
+  <div id="overlay-color-picker" class="overlay hidden">
+    <div class="color-picker-modal">
+      <h3>Choose a Color</h3>
+      <div class="color-picker-grid">
+        <button class="color-btn" data-color="red">🔴 Red</button>
+        <button class="color-btn" data-color="green">🟢 Green</button>
+        <button class="color-btn" data-color="blue">🔵 Blue</button>
+        <button class="color-btn" data-color="yellow">🟡 Yellow</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── GAME OVER ───────────────────────────────────────────────── -->
+  <div id="overlay-game-over" class="overlay hidden">
+    <div class="game-over-modal">
+      <div class="game-over-icon">🏆</div>
+      <h2 class="game-over-title">VICTORY</h2>
+      <p id="game-over-winner" class="game-over-winner">Player wins!</p>
+      <div class="game-over-actions">
+        <button id="btn-play-again" class="btn btn-primary">Play Again</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TOAST ──────────────────────────────────────────────────── -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- ── PAUSE MENU ─────────────────────────────────────────────── -->
+  <div id="overlay-pause-menu" class="overlay hidden">
+    <div class="modal pause-modal">
+      <h2 class="modal-title">Game Paused</h2>
+      <p class="pause-message">Take a breather, the timers are stopped.</p>
+
+      <div id="host-pause-controls" class="pause-actions hidden">
+        <button id="btn-resume-game" class="btn btn-primary">Resume Game</button>
+        <button id="btn-restart-game" class="btn btn-secondary">Restart Game</button>
+      </div>
+      <div id="guest-pause-controls" class="pause-actions hidden">
+        <p class="host-tip">Waiting for the host to resume...</p>
+      </div>
+
+      <div class="pause-divider"></div>
+      <button id="btn-leave-room" class="btn btn-danger">Leave Room</button>
+    </div>
+  </div>
+
+  <!-- ── AUDIO ──────────────────────────────────────────────────── -->
+  <audio id="sfx-yoo" src="assets/yoo.mp3" preload="auto"></audio>
+  <audio id="sfx-aayein" src="assets/aayein.mp3" preload="auto"></audio>
+  <audio id="sfx-dun-dun" src="assets/dun_dun.mp3" preload="auto"></audio>
+  <audio id="sfx-fah" src="assets/fah.mp3" preload="auto"></audio>
+  <audio id="sfx-eh-eh-eh" src="assets/eh_eh_eh.mp3" preload="auto"></audio>
+  <audio id="sfx-ewww" src="assets/ewww.mp3" preload="auto"></audio>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+
+</html>
